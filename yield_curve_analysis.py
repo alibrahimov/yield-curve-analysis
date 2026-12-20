@@ -4,8 +4,6 @@ from scipy.optimize import newton, curve_fit
 import os
 import matplotlib.pyplot as plt
 
-os.makedirs("results", exist_ok=True)
-
 def bond_price(face, coupon_rate, ytm, maturity, freq=2):
     periods = maturity * freq
     coupon = face * coupon_rate / freq
@@ -66,50 +64,58 @@ def forward_rate(r1, r2, t1, t2):
 def nelson_siegel(t, beta0, beta1, beta2, tau):
     return beta0 + beta1 * ((1 - np.exp(-t / tau)) / (t / tau)) + beta2 * (((1 - np.exp(-t / tau)) / (t / tau)) - np.exp(-t / tau))
 
-face = 100
-coupon_rate = 0.05
-ytm = 0.06
-maturity = 5
 
-price = bond_price(face, coupon_rate, ytm, maturity)
-ytm_calc = yield_to_maturity(price, face, coupon_rate, maturity)
-mac_dur = macaulay_duration(face, coupon_rate, ytm, maturity)
-mod_dur = modified_duration(face, coupon_rate, ytm, maturity)
-conv = convexity(face, coupon_rate, ytm, maturity)
-dv = dv01(face, coupon_rate, ytm, maturity)
+def main() -> None:
+    os.makedirs("results", exist_ok=True)
 
-maturities = np.array([1, 2, 3, 4, 5])
-coupon_rates = np.array([0.03, 0.035, 0.04, 0.045, 0.05])   # illustrative annual-coupon bonds
-prices = np.array([99.0, 98.5, 98.2, 98.0, 97.8])
-spot_rates = bootstrap_spot_rates(maturities, prices, coupon_rates)
+    face = 100
+    coupon_rate = 0.05
+    ytm = 0.06
+    maturity = 5
 
-forwards = [forward_rate(spot_rates[i], spot_rates[i + 1], maturities[i], maturities[i + 1]) for i in range(len(spot_rates) - 1)]
+    price = bond_price(face, coupon_rate, ytm, maturity)
+    ytm_calc = yield_to_maturity(price, face, coupon_rate, maturity)
+    mac_dur = macaulay_duration(face, coupon_rate, ytm, maturity)
+    mod_dur = modified_duration(face, coupon_rate, ytm, maturity)
+    conv = convexity(face, coupon_rate, ytm, maturity)
+    dv = dv01(face, coupon_rate, ytm, maturity)
 
-params, _ = curve_fit(nelson_siegel, maturities, spot_rates, p0=[0.05, -0.02, 0.01, 1.5],
-                      bounds=([-1, -1, -1, 0.05], [1, 1, 1, 30]), maxfev=10000)
-fitted_curve = nelson_siegel(maturities, *params)
+    maturities = np.array([1, 2, 3, 4, 5])
+    coupon_rates = np.array([0.03, 0.035, 0.04, 0.045, 0.05])   # illustrative annual-coupon bonds
+    prices = np.array([99.0, 98.5, 98.2, 98.0, 97.8])
+    spot_rates = bootstrap_spot_rates(maturities, prices, coupon_rates)
 
-results = pd.DataFrame({
-    "Maturity": maturities,
-    "Spot Rate": spot_rates,
-    "Forward Rate": forwards + [np.nan],
-    "Nelson-Siegel Fit": fitted_curve
-})
+    forwards = [forward_rate(spot_rates[i], spot_rates[i + 1], maturities[i], maturities[i + 1]) for i in range(len(spot_rates) - 1)]
 
-plt.figure()
-plt.plot(maturities, spot_rates, label="Spot Rates")
-plt.plot(maturities, fitted_curve, label="Nelson-Siegel")
-plt.legend()
-plt.xlabel("Maturity")
-plt.ylabel("Rate")
-plt.title("Bootstrapped spot curve and Nelson-Siegel fit")
-plt.savefig("results/yield_curve.png", dpi=120)
-plt.show()
+    params, _ = curve_fit(nelson_siegel, maturities, spot_rates, p0=[0.05, -0.02, 0.01, 1.5],
+                          bounds=([-1, -1, -1, 0.05], [1, 1, 1, 30]), maxfev=10000)
+    fitted_curve = nelson_siegel(maturities, *params)
 
-print("Bond Price:", price)
-print("YTM:", ytm_calc)
-print("Macaulay Duration:", mac_dur)
-print("Modified Duration:", mod_dur)
-print("Convexity:", conv)
-print("DV01:", dv)
-print(results)
+    results = pd.DataFrame({
+        "Maturity": maturities,
+        "Spot Rate": spot_rates,
+        "Forward Rate": forwards + [np.nan],
+        "Nelson-Siegel Fit": fitted_curve
+    })
+
+    plt.figure()
+    plt.plot(maturities, spot_rates, label="Spot Rates")
+    plt.plot(maturities, fitted_curve, label="Nelson-Siegel")
+    plt.legend()
+    plt.xlabel("Maturity")
+    plt.ylabel("Rate")
+    plt.title("Bootstrapped spot curve and Nelson-Siegel fit")
+    plt.savefig("results/yield_curve.png", dpi=120)
+    plt.show()
+
+    print("Bond Price:", price)
+    print("YTM:", ytm_calc)
+    print("Macaulay Duration:", mac_dur)
+    print("Modified Duration:", mod_dur)
+    print("Convexity:", conv)
+    print("DV01:", dv)
+    print(results)
+
+
+if __name__ == "__main__":
+    main()
