@@ -1,7 +1,10 @@
 import numpy as np
 import pandas as pd
 from scipy.optimize import newton, curve_fit
+import os
 import matplotlib.pyplot as plt
+
+os.makedirs("results", exist_ok=True)
 
 def bond_price(face, coupon_rate, ytm, maturity, freq=2):
     periods = maturity * freq
@@ -41,19 +44,19 @@ def convexity(face, coupon_rate, ytm, maturity, freq=2):
     pv = cash_flows / discount_factors
     return np.sum(pv * times * (times + 1)) / ((1 + y) ** 2 * np.sum(pv)) / (freq ** 2)
 
-def dv01(face, coupon_rate, ytm, maturity):
-    p1 = bond_price(face, coupon_rate, ytm + 0.0001, maturity)
-    p2 = bond_price(face, coupon_rate, ytm - 0.0001, maturity)
+def dv01(face, coupon_rate, ytm, maturity, freq=2):
+    p1 = bond_price(face, coupon_rate, ytm + 0.0001, maturity, freq)
+    p2 = bond_price(face, coupon_rate, ytm - 0.0001, maturity, freq)
     return (p2 - p1) / 2
 
-def bootstrap_spot_rates(maturities, prices, face=100):
+def bootstrap_spot_rates(maturities, prices, coupon_rates, face=100):
+    """Annual-coupon bonds with maturities 1, 2, ..., n years.
+    Price = sum of coupons discounted at earlier spot rates + (face + coupon) discounted at the new spot rate."""
     spots = []
     for i, m in enumerate(maturities):
-        if i == 0:
-            r = (face / prices[i]) ** (1 / m) - 1
-        else:
-            discounted = sum(face * spots[j] / ((1 + spots[j]) ** maturities[j]) for j in range(i))
-            r = ((face + discounted) / prices[i]) ** (1 / m) - 1
+        coupon = face * coupon_rates[i]
+        pv_coupons = sum(coupon / (1 + spots[j]) ** maturities[j] for j in range(i))
+        r = ((face + coupon) / (prices[i] - pv_coupons)) ** (1 / m) - 1
         spots.append(r)
     return np.array(spots)
 
@@ -76,12 +79,14 @@ conv = convexity(face, coupon_rate, ytm, maturity)
 dv = dv01(face, coupon_rate, ytm, maturity)
 
 maturities = np.array([1, 2, 3, 4, 5])
-prices = np.array([95, 92, 89, 87, 85])
-spot_rates = bootstrap_spot_rates(maturities, prices)
+coupon_rates = np.array([0.03, 0.035, 0.04, 0.045, 0.05])   # illustrative annual-coupon bonds
+prices = np.array([99.0, 98.5, 98.2, 98.0, 97.8])
+spot_rates = bootstrap_spot_rates(maturities, prices, coupon_rates)
 
 forwards = [forward_rate(spot_rates[i], spot_rates[i + 1], maturities[i], maturities[i + 1]) for i in range(len(spot_rates) - 1)]
 
-params, _ = curve_fit(nelson_siegel, maturities, spot_rates, maxfev=10000)
+params, _ = curve_fit(nelson_siegel, maturities, spot_rates, p0=[0.05, -0.02, 0.01, 1.5],
+                      bounds=([-1, -1, -1, 0.05], [1, 1, 1, 30]), maxfev=10000)
 fitted_curve = nelson_siegel(maturities, *params)
 
 results = pd.DataFrame({
@@ -97,6 +102,8 @@ plt.plot(maturities, fitted_curve, label="Nelson-Siegel")
 plt.legend()
 plt.xlabel("Maturity")
 plt.ylabel("Rate")
+plt.title("Bootstrapped spot curve and Nelson-Siegel fit")
+plt.savefig("results/yield_curve.png", dpi=120)
 plt.show()
 
 print("Bond Price:", price)
