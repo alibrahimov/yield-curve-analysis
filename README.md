@@ -1,4 +1,5 @@
 # Yield Curve Analysis: Bond Risk Measures, Bootstrapping and Nelson-Siegel
+![CI](https://github.com/alibrahimov/yield-curve-analysis/actions/workflows/ci.yml/badge.svg)
 
 ## Overview
 Prices a fixed-coupon bond and computes its yield, duration, convexity and DV01, then bootstraps a spot curve from coupon bonds and fits a Nelson-Siegel curve to it.
@@ -33,7 +34,9 @@ The bond prices are illustrative, not market data.
 
 ## How to Run
 ```bash
-pip install numpy pandas scipy matplotlib pytest
+git clone https://github.com/alibrahimov/yield-curve-analysis.git
+cd yield-curve-analysis
+pip install -r requirements.txt
 python yield_curve_analysis.py
 python -m pytest -q
 ```
