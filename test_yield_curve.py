@@ -1,7 +1,15 @@
 import numpy as np
+import pytest
 
-from yield_curve_analysis import (bond_price, yield_to_maturity, modified_duration, dv01,
-                                  bootstrap_spot_rates)
+from yield_curve_analysis import (DATE, GRID, PAR_YIELDS, bond_price, bootstrap, cash_flows, convexity, dv01, fit_curve,
+                                  forward_rate, interpolate_par_curve, load_par_yields, loadings, modified_duration,
+                                  spot_rates, yield_to_maturity)
+
+
+@pytest.fixture(scope="module")
+def curve():
+    par_grid = interpolate_par_curve(load_par_yields(PAR_YIELDS, DATE))
+    return par_grid, bootstrap(par_grid)
 
 
 def test_bond_at_par_when_coupon_equals_yield():
@@ -19,13 +27,35 @@ def test_dv01_matches_modified_duration():
     assert abs(dv01(100, 0.05, 0.06, 5) - approx) < 1e-4
 
 
-def test_bootstrap_reprices_input_bonds():
-    maturities = np.array([1, 2, 3, 4, 5])
-    coupons = np.array([0.03, 0.035, 0.04, 0.045, 0.05])
-    prices = np.array([99.0, 98.5, 98.2, 98.0, 97.8])
-    spots = bootstrap_spot_rates(maturities, prices, coupons)
-    for i, m in enumerate(maturities):
-        coupon = 100 * coupons[i]
-        cash_flows = [coupon] * (m - 1) + [100 + coupon]
-        repriced = sum(cf / (1 + spots[t]) ** (t + 1) for t, cf in enumerate(cash_flows))
-        assert abs(repriced - prices[i]) < 1e-9
+def test_duration_and_convexity_explain_a_large_move():
+    p0, p1 = bond_price(100, 0.05, 0.05, 10), bond_price(100, 0.05, 0.06, 10)
+    estimate = -modified_duration(100, 0.05, 0.05, 10) * 0.01 + 0.5 * convexity(100, 0.05, 0.05, 10) * 0.01 ** 2
+    assert abs((p1 / p0 - 1) - estimate) < 5e-4
+
+
+def test_bootstrapped_curve_reprices_every_par_bond(curve):
+    par_grid, discount = curve
+    for i, coupon in enumerate(par_grid):
+        flows = cash_flows(100, coupon, GRID[i])
+        assert abs(np.sum(flows * discount[:len(flows)]) - 100) < 1e-9
+
+
+def test_published_par_yields_are_kept_by_the_interpolation():
+    par = load_par_yields(PAR_YIELDS, DATE)
+    par_grid = interpolate_par_curve(par)
+    for years, value in par.items():
+        assert abs(par_grid[int(2 * years) - 1] - value) < 1e-12
+
+
+def test_flat_curve_has_flat_spot_and_forward_rates():
+    discount = bootstrap(np.full(60, 0.04))
+    flat = 2 * np.log(1 + 0.04 / 2)
+    assert np.allclose(spot_rates(discount), flat)
+    assert abs(forward_rate(discount, 5, 10) - flat) < 1e-12
+
+
+def test_fit_recovers_a_known_nelson_siegel_curve():
+    rates = loadings(GRID, (3.0,)) @ np.array([0.05, -0.02, 0.01])
+    fit = fit_curve(GRID, rates)
+    assert fit["taus"][0] == 3.0
+    assert np.allclose(fit["betas"], [0.05, -0.02, 0.01])
